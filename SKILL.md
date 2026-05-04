@@ -1,80 +1,89 @@
 ---
 name: lovgame
 category: "Image & Design"
-tagline: "Game asset generator powered by gpt-image-2 (white-bg cutouts, sprites, UI, tilesets)"
+tagline: "Game asset generator via lovbrowser /v1/chat/completions (white-bg cutouts, sprites, UI, tilesets)"
 description: >
-  Generate game-ready images and game assets via gpt-image-2 on llmapi.lovbrowser.com.
-  Specializes in white-background product shots, transparent-background sprites/cutouts,
-  UI icons, item cards, character portraits, tilesets, and complex composed scenes.
-  Use this skill when the user wants to make game art, sprites, icons, item illustrations,
-  card art, character art, or any 游戏资产 / 游戏素材 / 立绘 / 道具图 / 图标 / 白底图
-  / 透明底图 / sprite / tileset / portrait / asset.
-  Trigger words: gpt-image-2, gpt image 2, lovgame, 生成游戏资产, 生成游戏图片, 游戏立绘,
-  道具图, 卡牌图, 白底图, 透明底图, sprite, asset, game art, item icon, card art.
+  Generate game-ready images and game assets via the lovbrowser LLM gateway's
+  OpenAI-compatible chat completions endpoint. Default model is
+  gemini-3-pro-image-preview (verified working, ~30-55s per image). Specializes
+  in white-background product shots, transparent-background sprites/cutouts,
+  UI icons, item cards, character portraits, tilesets, and complex composed
+  scenes.
+  Use this skill when the user wants to make game art, sprites, icons, item
+  illustrations, card art, character art, or any 游戏资产 / 游戏素材 / 立绘 /
+  道具图 / 图标 / 白底图 / 透明底图 / sprite / tileset / portrait / asset.
+  Trigger words: lovgame, gpt-image-2, gpt image 2, gemini image, 生成游戏资产,
+  生成游戏图片, 游戏立绘, 道具图, 卡牌图, 白底图, 透明底图, sprite, asset,
+  game art, item icon, card art.
 license: MIT
 compatibility: >
-  Requires: bash, curl, python3 (stdlib only — no extra pip needed).
-  Env: OPENAI_API_KEY (and optionally OPENAI_BASE_URL, defaults to https://llmapi.lovbrowser.com/v1).
+  Requires: bash, python3 (stdlib only — no extra pip needed).
+  Env: OPENAI_API_KEY (lovbrowser-issued).
   Cross-platform: macOS, Windows, Linux.
 metadata:
   author: jingx8885
-  version: "0.1.0"
-  tags: [image, game-asset, gpt-image-2, sprite, icon, white-bg]
+  version: "0.2.0"
+  tags: [image, game-asset, gpt-image-2, gemini, sprite, icon, white-bg]
 allowed-tools: [Bash, Read, Write, Edit]
 ---
 
-# lovgame — Game Asset Generator (gpt-image-2)
+# lovgame — Game Asset Generator
 
-Generate high-quality game assets via the OpenAI-compatible `/v1/images/generations`
-endpoint exposed by llmapi.lovbrowser.com. Backed by **gpt-image-2** —
-strong at white-background cutouts, transparent sprites, UI iconography, item cards,
-and complex composed scenes (multi-object dioramas, stylized characters, tilesets).
+Backend: `POST https://llmapi.lovbrowser.com/v1/chat/completions`. The gateway
+returns the generated image as a base64 data URL embedded in
+`choices[0].message.content`; the script extracts and writes a PNG.
+
+**Default model**: `gemini-3-pro-image-preview` — verified 2026-05-04, ~30-55s
+per image. Strong at white-background product shots, transparent sprites,
+UI icons, item cards, character portraits, multi-object compositions.
+
+**Note on `gpt-image-2`**: it appears in the gateway's model catalog but every
+call hangs and is dropped at the gateway's ~60s upstream timeout. Once
+lovbrowser fixes the upstream, you can switch with `-m gpt-image-2` —
+the request shape is identical.
 
 ## When to Use
 
 - 用户想生成 **游戏资产**：道具、立绘、UI 图标、卡牌、tileset、background plate
 - 用户要 **白底产品图** 或 **透明底 sprite**
-- 用户提到 **gpt-image-2** / **gpt image 2** / lovgame
+- 用户提到 **gpt-image-2**, **gemini image**, **lovgame**
 - 一句话描述需要的素材，希望直接拿到 PNG 文件落盘
 
-For generic posters/banners with editable text, prefer an HTML→PNG rendering
-skill instead of this AI-generation approach.
+For poster-style designs with editable text/layout, prefer an HTML→PNG
+renderer instead — this skill is the AI-generation path.
 
 ## Workflow (MANDATORY)
 
 ### Step 1: Understand intent — use `AskUserQuestion`
 
-Before calling the script, collect missing fields. Skip a question if the user
-already specified that field or it can be reasonably inferred from context.
-
-Recommended question template (drop questions you already know the answer to):
+Skip a question if the user already specified that field or it can be inferred.
 
 | Field        | Options                                                                |
 | ------------ | ---------------------------------------------------------------------- |
 | Asset kind   | white-bg item / transparent sprite / UI icon / portrait / tileset / scene |
-| Aspect ratio | 1:1 (1024×1024) / portrait (1024×1536) / landscape (1536×1024) / 512²  |
-| Quality      | low (~30s, default) / medium / high (slowest)                          |
-| Background   | transparent / white / auto                                             |
+| Aspect ratio | 1:1 / portrait 2:3 / landscape 3:2                                     |
+| Quality      | high (sharp + studio lighting hint) / medium / auto                    |
+| Background   | white / transparent / auto                                             |
 | Variants     | 1 / 2 / 4                                                              |
+| Model        | gemini-3-pro-image-preview (default) / gpt-image-2 (currently broken)  |
 
 ### Step 2: Compose the prompt (English; lean and visual)
 
-gpt-image-2 follows visual prompts. Keep it specific. Templates:
+The chat-completions image path is just a chat message — `size` / `quality` /
+`background` aren't HTTP fields, the script auto-injects them as natural-language
+hints. So focus the prompt on *what to draw*; the script handles the rest.
 
-- **White-bg item**: `"<item> centered on pure white background, flat product shot,
-  sharp focus, even studio lighting, no shadow, game asset"`
-- **Transparent sprite**: `"<subject>, full body, isolated on transparent background,
-  game-ready cutout, clean alpha edges, no ground shadow"`
-- **UI icon**: `"<concept> icon, flat vector style, vibrant palette,
-  centered on transparent background, mobile-game UI, 1024x1024"`
-- **Card art**: `"<character/scene>, illustrated card art, painterly,
-  cinematic lighting, vertical composition"`
-- **Tileset**: `"top-down 2D tileset, <theme>, 4×4 grid of seamless tiles,
-  pixel-perfect edges, transparent background"`
+Templates:
 
-For Chinese-themed assets, describe the cultural elements in English (e.g.
-`"Chinese mahjong tile, 一万 character, ivory body"`) — gpt-image-2 understands
-descriptive English better than raw CJK strings.
+- **White-bg item**: `"<item> centered, flat product shot, even studio lighting, no shadow, game asset"`
+  → script appends `"on a plain pure white background, ..."`
+- **Transparent sprite**: `"<subject>, full body, game-ready cutout, clean alpha edges, no ground shadow"`
+- **UI icon**: `"<concept> icon, flat vector, vibrant palette, mobile-game UI"`
+- **Card art**: `"<character/scene>, illustrated card art, painterly, cinematic lighting"`
+
+For Chinese-themed assets, describe cultural elements in English (e.g.
+`"Chinese mahjong tile, 一万 character, ivory body"`) — gemini-3-pro-image-preview
+handles short CJK strings inside English prompts well.
 
 ### Step 3: Generate
 
@@ -83,71 +92,64 @@ python3 ~/.claude/skills/lovgame/scripts/gen_asset.py \
     "PROMPT_HERE" \
     -o ./out/asset.png \
     -s 1024x1024 \
-    -q low \
-    -b transparent
+    -q high \
+    -b white
 ```
-
-**Always pass `-q low` first** unless the user asks for higher fidelity —
-low quality finishes around 30s and is the safest fit for the gateway's ~60s
-upstream timeout. Bump to `medium`/`high` only on iteration if the user wants
-better detail.
 
 ### Step 4: Display & iterate
 
 After the script writes the file, **`Read` the output PNG** to surface it to
-the user, then offer iteration: tweak prompt, switch quality, regenerate.
+the user, then offer iteration: tweak prompt, switch background, regenerate.
 
 ## CLI Reference
 
-| Argument         | Default       | Notes                                                                |
-| ---------------- | ------------- | -------------------------------------------------------------------- |
-| `prompt`         | (required)    | English description of the asset                                     |
-| `-o, --output`   | `asset.png`   | Output PNG path. With `-n>1`, becomes `<base>_1.png`, `<base>_2.png` |
-| `-s, --size`     | `1024x1024`   | `512x512` / `1024x1024` / `1024x1536` / `1536x1024` / `auto`         |
-| `-q, --quality`  | `low`         | `low` (~30s) / `medium` / `high` / `auto`                            |
-| `-b, --background` | `auto`      | `transparent` / `white` / `auto`                                     |
-| `-n, --count`    | `1`           | 1–4 variants                                                         |
-| `-m, --model`    | `gpt-image-2` | Override (e.g. `gpt-image-1.5`)                                      |
-| `--retries`      | `2`           | Retries on gateway timeout                                           |
-| `--timeout`      | `90`          | Per-request seconds                                                  |
-| `--base-url`     | env or default | `OPENAI_BASE_URL` or `https://llmapi.lovbrowser.com/v1`              |
-| `--api-key`      | env           | `OPENAI_API_KEY`                                                     |
-| `-v, --verbose`  | off           | Print payload + timing                                               |
+| Argument         | Default                          | Notes                                                |
+| ---------------- | -------------------------------- | ---------------------------------------------------- |
+| `prompt`         | (required)                       | English description (lean and visual)                |
+| `-o, --output`   | `asset.png`                      | With `-n>1`, becomes `<base>_1.png`, `<base>_2.png`  |
+| `-m, --model`    | `gemini-3-pro-image-preview`     | Try `gpt-image-2` once gateway fix lands             |
+| `-s, --size`     | `auto`                           | `512x512` / `1024x1024` / `1024x1536` / `1536x1024`  |
+| `-q, --quality`  | `auto`                           | `high` / `medium` / `auto` — injected as hint        |
+| `-b, --background` | `auto`                         | `white` / `transparent` / `auto`                     |
+| `-n, --count`    | `1`                              | 1–4 variants (sequential calls, `-n 4` ≈ 2-4 min)    |
+| `--retries`      | `1`                              | Retry on gateway timeout                             |
+| `--timeout`      | `120`                            | Per-request seconds                                  |
+| `--base-url`     | `https://llmapi.lovbrowser.com/v1` |                                                    |
+| `--api-key`      | env                              | `OPENAI_API_KEY`                                     |
+| `-v, --verbose`  | off                              | Print payload + timing + composed prompt             |
 
 ## Mapping User Choices to CLI Args
 
 | User says                  | Flags                                  |
 | -------------------------- | -------------------------------------- |
-| 白底图 / white background  | `-b white` (or `auto` + prompt says it)|
+| 白底图 / white background  | `-b white`                             |
 | 透明底 / cutout / sprite   | `-b transparent`                       |
 | 立绘 / portrait / 竖图     | `-s 1024x1536`                         |
 | 横版 / banner / 场景图     | `-s 1536x1024`                         |
 | 高质量 / 精细              | `-q high`                              |
-| 快速预览 / 草图            | `-q low -s 512x512`                    |
+| 草图 / 快速预览            | `-q auto -s 512x512`                   |
 | 多张 / 几个版本            | `-n 4`                                 |
+| 用 gpt-image-2             | `-m gpt-image-2` (warn: currently fails)|
 
 ## Known Constraints
 
-- **Gateway 60s upstream timeout** (verified 2026-05-04 on llmapi.lovbrowser.com):
-  every `/v1/images/generations` call to `gpt-image-2` is cut at exactly ~60.7s
-  with empty reply, regardless of `quality`, `size`, prompt length, or
-  `stream:true`/`partial_images`. Treat the gateway as **synchronous-only with
-  a hard 60s cap**. The script retries 2× by default. If your network/gateway
-  later supports longer responses, this skill will start working without code
-  changes.
-- **`OPENAI_BASE_URL` is intentionally ignored**: on this host it points to an
-  internal-only IP (`43.134.133.185:4000`) that closes inbound connections.
-  The script always defaults to `https://llmapi.lovbrowser.com/v1`. Override
-  with `--base-url` only if you have a working alternate gateway.
-- **Cloudflare 1010 (browser signature banned)**: Python `urllib`'s default
-  User-Agent is blocked. The script sets a custom UA to bypass this.
-- **No streaming**: response only arrives at completion (b64_json or url).
-- **Prompt language**: English yields the most reliable results; Chinese works
-  but with more variance. Translate Chinese item names into English descriptions
-  rather than passing raw CJK.
-- **Cost note**: each call hits a paid model — don't loop blindly.
+Verified 2026-05-04 against `https://llmapi.lovbrowser.com`:
+
+- **Hard ~60s upstream timeout** on the gateway. `gemini-3-pro-image-preview`
+  finishes inside this window (~30-55s). `gpt-image-2` does NOT — every call
+  hangs and is dropped, regardless of payload, parameters, model name variants,
+  endpoint (`/v1/chat/completions` and `/v1/images/generations` both fail),
+  `stream:true`, `partial_images`, etc. Documented as upstream gateway issue.
+- **Cloudflare 1010 (browser signature ban)**: Python `urllib`'s default UA
+  is blocked. The script sets a custom UA to bypass.
+- **`OPENAI_BASE_URL` is intentionally ignored** — on the maintainer's host
+  it points to an internal-only IP that closes inbound connections. Override
+  with `--base-url` if you have an alternate working gateway.
+- **Sequential `-n>1`**: each variant is a separate chat call. `-n 4` takes
+  2-4 minutes and burns 4 image-quota units.
 
 ## References
 
-- `references/prompt-cookbook.md` — prompt patterns for common game-asset categories
-  (white-bg item, transparent sprite, UI icon, card art, tileset, character portrait, scene)
+- `references/prompt-cookbook.md` — prompt patterns for white-bg item,
+  transparent sprite, UI icon, card art, tileset, character portrait, scene,
+  multi-object composition, mahjong tile / cultural asset
